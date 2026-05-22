@@ -579,7 +579,7 @@ def render_modules(raw_page: dict[str, Any]) -> str:
                 '</div>'
                 f'{render_info_rows(element, ["元素名称", "元素类型", "元素用途"])}'
                 '<div class="layout-block">'
-                '<div class="subsection-title">layout / 版式</div>'
+                '<div class="subsection-title">layout</div>'
                 f'{layout_html}'
                 '</div>'
                 '</div>'
@@ -592,7 +592,7 @@ def render_modules(raw_page: dict[str, Any]) -> str:
         if not is_empty(module_layout):
             module_layout_html = (
                 '<div class="layout-block">'
-                '<div class="subsection-title">模块 layout / 版式</div>'
+                '<div class="subsection-title">layout</div>'
                 f'{render_layout_table(module_layout)}'
                 '</div>'
             )
@@ -656,7 +656,7 @@ def render_page_card(page: dict[str, Any], images: list[str]) -> str:
     if not is_empty(page_layout):
         page_layout_html = (
             '<div class="layout-block">'
-            '<div class="subsection-title">页面 layout / 版式</div>'
+            '<div class="subsection-title">layout</div>'
             f'{render_layout_table(page_layout)}'
             '</div>'
         )
@@ -687,7 +687,9 @@ def render_page_card(page: dict[str, Any], images: list[str]) -> str:
         '<div class="pane-title">页面图片</div>'
         f'<div class="image-count-small">{image_count_text(len(images))}</div>'
         '</div>'
+        '<div class="image-scroll-box">'
         f'{image_html}'
+        '</div>'
         '</div>'
         '</div>'
         '</section>'
@@ -789,12 +791,19 @@ def build_html() -> None:
 
     .global-card,
     .page-card {{
-      overflow: hidden;
       margin-bottom: 24px;
       border: 1px solid var(--line);
       border-radius: 12px;
       background: var(--card);
       box-shadow: var(--shadow);
+    }}
+
+    .global-card {{
+      overflow: hidden;
+    }}
+
+    .page-card {{
+      overflow: visible;
     }}
 
     .global-card-header,
@@ -858,7 +867,8 @@ def build_html() -> None:
 
     .page-card-body {{
       display: grid;
-      grid-template-columns: minmax(320px, 42%) minmax(0, 58%);
+      grid-template-columns: minmax(0, 42%) minmax(0, 58%);
+      align-items: start;
       min-width: 0;
     }}
 
@@ -874,6 +884,9 @@ def build_html() -> None:
     }}
 
     .image-pane {{
+      position: sticky;
+      top: 16px;
+      align-self: start;
       background: #fbfcfd;
     }}
 
@@ -885,11 +898,13 @@ def build_html() -> None:
     }}
 
     .image-pane-header {{
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
       margin-bottom: 12px;
+    }}
+
+    .image-count-small {{
+      display: block;
+      margin-top: 2px;
+      font-size: 13px;
     }}
 
     .info-group,
@@ -1036,11 +1051,26 @@ def build_html() -> None:
       background: #fff;
     }}
 
+    .page-image-item:last-child {{
+      margin-bottom: 0;
+    }}
+
+    .image-scroll-box {{
+      max-height: calc(100vh - 180px);
+      min-height: 520px;
+      overflow-y: auto;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #f8fafc;
+    }}
+
     .page-image-item img {{
       display: block;
       width: 100%;
       max-width: 100%;
       height: auto;
+      object-fit: contain;
       border: 1px solid var(--line-soft);
       border-radius: 8px;
       background: #fff;
@@ -1052,6 +1082,12 @@ def build_html() -> None:
       font-size: 13px;
       text-align: center;
       overflow-wrap: anywhere;
+    }}
+
+    @media (max-height: 760px) {{
+      .image-scroll-box {{
+        min-height: 420px;
+      }}
     }}
 
     .image-placeholder,
@@ -1084,6 +1120,15 @@ def build_html() -> None:
 
       .page-card-body {{
         grid-template-columns: 1fr;
+      }}
+
+      .image-pane {{
+        position: static;
+      }}
+
+      .image-scroll-box {{
+        max-height: none;
+        min-height: 0;
       }}
 
       .structure-pane {{
