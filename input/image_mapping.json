@@ -2,17 +2,20 @@
   "封面": [
     "images/page1.PNG"
   ],
-  "目录": [
+  "多语言说明书目录": [
     "images/page2.PNG"
   ],
+  "目录": [
+    "images/page3.PNG"
+  ],
   "普通章节": [
-    "images/page3_1.PNG",
-    "images/page3_2.PNG",
-    "images/page3_3.PNG",
-    "images/page3_4.PNG",
-    "images/page3_5.PNG"
+    "images/page4_1.PNG",
+    "images/page4_2.PNG",
+    "images/page4_3.PNG",
+    "images/page4_4.PNG",
+    "images/page4_5.PNG"
   ],
   "废弃处理": [
-    "images/page4.PNG"
+    "images/page5.PNG"
   ]
 }

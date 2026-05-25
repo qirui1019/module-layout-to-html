@@ -18,6 +18,8 @@ OUTPUT_PATH = ROOT_DIR / "output" / "SEESII_general.html"
 GLOBAL_LAYOUT_KEYS = {"全局排版", "全局版式"}
 PAGE_GROUP_KEYS = ["封面", "目录", "普通章节", "固定章节", "废弃处理", "封底"]
 SKIP_NEW_STRUCTURE_KEYS = {"元信息", "全局排版", "全局版式", "全局设置", "metadata", "meta"}
+CONFIRM_PARAM_MARK = "<待和开发、设计确认参数>"
+ESCAPED_CONFIRM_PARAM_MARK = html.escape(CONFIRM_PARAM_MARK, quote=True)
 
 
 def load_yaml() -> Any:
@@ -93,11 +95,14 @@ def make_page(raw_page: Any, group_name: str, page_index: int, fallback_name: st
 
     page_name = get_first(raw_page, "页面名称", default=fallback_name or group_name or f"页面 {page_index}")
     page_type = get_first(raw_page, "页面类型", default="")
+    has_page_order = "页面顺序" in raw_page and not is_empty(raw_page["页面顺序"])
     page_order = get_first(raw_page, "页面顺序", default=page_index)
     page_description = get_first(raw_page, "页面说明", default="")
 
     return {
         "page_index": page_index,
+        "source_index": page_index,
+        "_has_page_order": has_page_order,
         "页面名称": page_name,
         "页面类型": page_type,
         "页面顺序": page_order,
@@ -192,6 +197,12 @@ def collect_pages(data: Any) -> list[dict[str, Any]]:
     def add_page(raw_page: Any, group_name: str = "", fallback_name: str | None = None) -> None:
         pages.append(make_page(raw_page, group_name, len(pages) + 1, fallback_name))
 
+    def sort_and_reindex() -> list[dict[str, Any]]:
+        sorted_pages = sorted(pages, key=page_sort_key)
+        for index, page in enumerate(sorted_pages, start=1):
+            page["page_index"] = index
+        return sorted_pages
+
     root = data
     if isinstance(data, dict) and "SEESII说明书页面结构" in data:
         root = data["SEESII说明书页面结构"]
@@ -211,7 +222,7 @@ def collect_pages(data: Any) -> list[dict[str, Any]]:
                     continue
                 for page_data, fallback_name in collect_pages_from_group(item[key], str(key)):
                     add_page(page_data, str(key), fallback_name)
-        return pages
+        return sort_and_reindex()
 
     if isinstance(data, dict) and "说明书" in data and isinstance(data["说明书"], dict):
         root = data["说明书"]
@@ -228,11 +239,30 @@ def collect_pages(data: Any) -> list[dict[str, Any]]:
                 continue
             if is_page_like(value):
                 add_page(value, str(key), str(key))
+            elif isinstance(value, (dict, list)):
+                for page_data, fallback_name in collect_pages_from_group(value, str(key)):
+                    add_page(page_data, str(key), fallback_name)
 
     if not pages and is_page_like(data):
         add_page(data, "", None)
 
-    return pages
+    return sort_and_reindex()
+
+
+def numeric_page_order(value: Any) -> float | None:
+    try:
+        return float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def page_sort_key(page: dict[str, Any]) -> tuple[int, float | int, int]:
+    source_index = int(page.get("source_index") or page.get("page_index") or 0)
+    if page.get("_has_page_order"):
+        numeric_order = numeric_page_order(page.get("页面顺序"))
+        if numeric_order is not None:
+            return (0, numeric_order, source_index)
+    return (1, source_index, source_index)
 
 
 def normalize_image_list(value: Any) -> list[str]:
@@ -321,6 +351,14 @@ def esc(value: Any) -> str:
     return html.escape(str(value), quote=True)
 
 
+def render_text(value: Any) -> str:
+    escaped = esc(value)
+    return escaped.replace(
+        ESCAPED_CONFIRM_PARAM_MARK,
+        f'<span class="confirm-param">{ESCAPED_CONFIRM_PARAM_MARK}</span>',
+    )
+
+
 def render_value(value: Any) -> str:
     value = normalize_kv_list(value)
     if is_empty(value):
@@ -328,11 +366,11 @@ def render_value(value: Any) -> str:
     if isinstance(value, dict):
         parts = []
         for key, item in value.items():
-            parts.append(f"<div><strong>{esc(key)}：</strong>{render_value(item)}</div>")
+            parts.append(f"<div><strong>{render_text(key)}：</strong>{render_value(item)}</div>")
         return "".join(parts)
     if isinstance(value, list):
         return "".join(f"<div>{render_value(item)}</div>" for item in value) or "无"
-    return esc(value)
+    return render_text(value)
 
 
 def render_nested_data(data: Any, level: int = 0) -> str:
@@ -348,14 +386,14 @@ def render_nested_data(data: Any, level: int = 0) -> str:
             if isinstance(normalize_kv_list(value), (dict, list)):
                 parts.append(
                     '<div class="nested-card">'
-                    f'<div class="nested-title">{esc(key)}</div>'
+                    f'<div class="nested-title">{render_text(key)}</div>'
                     f'{render_nested_data(value, level + 1)}'
                     '</div>'
                 )
             else:
                 parts.append(
                     '<div class="info-row">'
-                    f'<div class="info-label">{esc(key)}</div>'
+                    f'<div class="info-label">{render_text(key)}</div>'
                     f'<div class="info-value">{render_value(value)}</div>'
                     '</div>'
                 )
@@ -414,7 +452,7 @@ def render_layout_table(layout_data: Any) -> str:
 
     body = "".join(
         "<tr>"
-        f"<th>{esc(field)}</th>"
+        f"<th>{render_text(field)}</th>"
         f"<td>{render_value(content)}</td>"
         "</tr>"
         for field, content in rows
@@ -458,7 +496,7 @@ def render_info_rows(data: dict[str, Any], fields: list[str]) -> str:
             continue
         rows.append(
             '<div class="info-row">'
-            f'<div class="info-label">{esc(field)}</div>'
+            f'<div class="info-label">{render_text(field)}</div>'
             f'<div class="info-value">{render_value(value)}</div>'
             "</div>"
         )
@@ -509,7 +547,7 @@ def render_page_level_layout_card(layout_data: Any) -> str:
 
         section_html.append(
             '<div class="page-layout-section">'
-            f'<div class="page-layout-section-title">{esc(key)}</div>'
+            f'<div class="page-layout-section-title">{render_text(key)}</div>'
             f'<div class="page-layout-section-content">{content_html}</div>'
             '</div>'
         )
@@ -605,7 +643,7 @@ def get_elements(module: dict[str, Any]) -> list[dict[str, Any]]:
 def render_badge(text: Any) -> str:
     if is_empty(text):
         return ""
-    return f'<span class="type-badge">{esc(text)}</span>'
+    return f'<span class="type-badge">{render_text(text)}</span>'
 
 
 def render_modules(raw_page: dict[str, Any]) -> str:
@@ -630,7 +668,7 @@ def render_modules(raw_page: dict[str, Any]) -> str:
             element_parts.append(
                 '<div class="element-card">'
                 '<div class="element-title">'
-                f'<span>{esc(element_name)}</span>{render_badge(element_type)}'
+                f'<span>{render_text(element_name)}</span>{render_badge(element_type)}'
                 '</div>'
                 f'{render_info_rows(element, ["元素名称", "元素类型", "元素用途"])}'
                 '<div class="layout-block">'
@@ -655,7 +693,7 @@ def render_modules(raw_page: dict[str, Any]) -> str:
         html_parts.append(
             '<div class="module-card">'
             '<div class="module-title">'
-            f'<span>{esc(module_name)}</span>{render_badge(module_type)}'
+            f'<span>{render_text(module_name)}</span>{render_badge(module_type)}'
             '</div>'
             f'{render_info_rows(module, ["模块名称", "模块类型", "模块说明"])}'
             f'{module_layout_html}'
@@ -701,7 +739,7 @@ def render_page_card(page: dict[str, Any], images: list[str]) -> str:
         image_html = "".join(
             '<figure class="page-image-item">'
             f'<img src="{esc(src)}" alt="{esc(image_filename(src))}">'
-            f'<figcaption>{esc(image_filename(src))}</figcaption>'
+            f'<figcaption>{render_text(image_filename(src))}</figcaption>'
             '</figure>'
             for src in images
         )
@@ -724,7 +762,7 @@ def render_page_card(page: dict[str, Any], images: list[str]) -> str:
         '<div class="page-card-header">'
         '<div>'
         f'<div class="page-index">Page {esc(page.get("page_index"))}</div>'
-        f'<h2>{esc(page_name)}</h2>'
+        f'<h2>{render_text(page_name)}</h2>'
         '</div>'
         f'<div class="image-count">{image_count_text(len(images))}</div>'
         '</div>'
@@ -845,6 +883,11 @@ def build_html() -> None:
       border-radius: 8px;
       background: #fff;
       color: var(--accent);
+      font-weight: 700;
+    }}
+
+    .confirm-param {{
+      color: #dc2626;
       font-weight: 700;
     }}
 
