@@ -467,6 +467,61 @@ def render_info_rows(data: dict[str, Any], fields: list[str]) -> str:
     return "".join(rows)
 
 
+def render_page_layout_params(value: Any) -> str:
+    if isinstance(value, dict):
+        return render_nested_data(value)
+
+    if isinstance(value, list):
+        items = [item for item in value if not is_empty(item)]
+    elif isinstance(value, str):
+        items = [item.strip() for item in value.replace(";", "；").split("；") if item.strip()]
+    else:
+        items = [value] if not is_empty(value) else []
+
+    if not items:
+        return '<div class="empty-note">无</div>'
+
+    return (
+        '<ul class="page-layout-param-list">'
+        + "".join(f"<li>{render_value(item)}</li>" for item in items)
+        + "</ul>"
+    )
+
+
+def render_page_level_layout_card(layout_data: Any) -> str:
+    layout_data = normalize_kv_list(layout_data)
+    if is_empty(layout_data):
+        return ""
+
+    if not isinstance(layout_data, dict):
+        sections = [("内容", layout_data)]
+    else:
+        sections = list(layout_data.items())
+
+    section_html = []
+    for key, value in sections:
+        if key == "参数":
+            content_html = render_page_layout_params(value)
+        elif isinstance(value, (dict, list)):
+            content_html = render_nested_data(value)
+        else:
+            content_html = render_value(value)
+
+        section_html.append(
+            '<div class="page-layout-section">'
+            f'<div class="page-layout-section-title">{esc(key)}</div>'
+            f'<div class="page-layout-section-content">{content_html}</div>'
+            '</div>'
+        )
+
+    return (
+        '<div class="page-layout-card">'
+        '<div class="page-layout-title">页面级layout</div>'
+        f'{"".join(section_html)}'
+        '</div>'
+    )
+
+
 def get_modules(raw_page: dict[str, Any]) -> list[dict[str, Any]]:
     modules = get_first(raw_page, "包含模块", "模块", default=[])
     if is_empty(modules):
@@ -630,13 +685,14 @@ def render_page_card(page: dict[str, Any], images: list[str]) -> str:
     raw_page = page.get("原始页面数据", {})
     page_name = page.get("页面名称", "")
     page_layout = get_first(raw_page, "layout", "版式", default=None)
+    page_level_layout = get_first(raw_page, "页面级layout", "页面级版式", default=None)
     page_info = dict(raw_page) if isinstance(raw_page, dict) else {}
     page_info.update(
         {
             "页面名称": page.get("页面名称"),
             "页面类型": page.get("页面类型"),
-            "页面顺序": page.get("页面顺序"),
             "页面说明": page.get("页面说明"),
+            "页面顺序": page.get("页面顺序"),
             "所属分组": page.get("所属分组"),
         }
     )
@@ -651,6 +707,8 @@ def render_page_card(page: dict[str, Any], images: list[str]) -> str:
         )
     else:
         image_html = '<div class="image-placeholder">暂无页面图片</div>'
+
+    page_level_layout_html = render_page_level_layout_card(page_level_layout)
 
     page_layout_html = ""
     if not is_empty(page_layout):
@@ -674,8 +732,9 @@ def render_page_card(page: dict[str, Any], images: list[str]) -> str:
         '<div class="structure-pane">'
         '<div class="pane-title">页面结构</div>'
         '<div class="info-group">'
-        f'{render_info_rows(page_info, ["页面名称", "页面类型", "页面顺序", "页面说明", "所属分组"])}'
+        f'{render_info_rows(page_info, ["页面名称", "页面类型", "页面说明", "页面顺序"])}'
         '</div>'
+        f'{page_level_layout_html}'
         f'{page_layout_html}'
         '<div class="modules-section">'
         '<div class="subsection-title">包含模块</div>'
@@ -935,6 +994,51 @@ def build_html() -> None:
     .info-value {{
       min-width: 0;
       overflow-wrap: anywhere;
+    }}
+
+    .page-layout-card {{
+      margin: 14px 0 0;
+      padding: 14px 16px;
+      border: 1px solid #d8e0ea;
+      border-radius: 10px;
+      background: #f8fafc;
+    }}
+
+    .page-layout-title {{
+      margin-bottom: 10px;
+      color: #0f172a;
+      font-weight: 700;
+    }}
+
+    .page-layout-section {{
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-left: 4px solid #93c5fd;
+      border-radius: 8px;
+      background: #ffffff;
+    }}
+
+    .page-layout-section-title {{
+      margin-bottom: 6px;
+      color: #1e3a8a;
+      font-weight: 700;
+    }}
+
+    .page-layout-section-content {{
+      color: #0f172a;
+      line-height: 1.75;
+      white-space: normal;
+      word-break: break-word;
+    }}
+
+    .page-layout-param-list {{
+      margin: 0;
+      padding-left: 22px;
+    }}
+
+    .page-layout-param-list li {{
+      margin: 5px 0;
+      line-height: 1.7;
     }}
 
     .subsection-title {{
